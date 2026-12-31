@@ -1,0 +1,13 @@
+{
+  "now": 1798632062000,
+  "promos": [],
+  "seedPublished": true,
+  "events": [
+    { "type": "meter", "tool": "opencode", "plan": "OpenCode Go", "window": "go_rolling", "kind": "session", "at": 1798632000000, "usedPercent": 10, "resetsAt": 1798646400000 },
+    { "type": "meter", "tool": "opencode", "plan": "OpenCode Go", "window": "go_weekly", "kind": "weekly", "at": 1798632000000, "usedPercent": 20, "resetsAt": 1798646400000 },
+    { "type": "meter", "tool": "opencode", "plan": "OpenCode Go", "window": "go_monthly", "kind": "monthly", "at": 1798632000000, "usedPercent": 30, "resetsAt": 1798646400000 },
+    { "type": "admit", "at": 1798632060000, "id": "lease-1", "runId": "solve-1", "app": "token-solve", "tool": "opencode", "plan": "OpenCode Go", "capUsd": 10 },
+    { "type": "spend", "id": "spend-1", "at": 1798632061000, "app": "token-solve", "runId": "solve-1", "leaseId": "lease-1", "tool": "opencode", "plan": "OpenCode Go", "usd": 4 },
+    { "type": "evaluate", "at": 1798632062000, "leaseId": "lease-1" }
+  ]
+}

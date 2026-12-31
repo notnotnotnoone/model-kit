@@ -1,0 +1,31 @@
+{
+  "name": "model-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plan-aware usage math: measured dollar-per-percent epochs, promo normalisation, meter reconciliation and dollar-cap budget leases for the Token Suite.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "model-kit": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "explainer",
+    "docs"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts",
+    "demo": "node src/cli.ts demo",
+    "replay": "node src/cli.ts replay"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.8.0"
+  }
+}
