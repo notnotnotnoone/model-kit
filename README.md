@@ -18,9 +18,10 @@ Requires Node 22.19+ (native TypeScript execution is used for tests and the sour
 
 ```bash
 npm install
-npm test            # unit + regression tests (Node's built-in test runner)
+npm test            # unit + regression + host tests (Node's built-in test runner)
 npm run build       # emit dist/*.js + .d.ts
 npm run sync-priors # refresh src/priors-snapshot.ts from mypriors.com (optional, network)
+npm run deck        # reference host + guided Flight Deck at http://127.0.0.1:4317
 npm run demo        # Priors-primary Claude Pro / 2x holiday offer scenario
 node dist/cli.js demo
 node dist/cli.js replay fixtures/opencode-admission.json --json
@@ -29,6 +30,46 @@ node dist/cli.js replay fixtures/opencode-admission.json --json
 Open `explainer/index.html` for the visual explainer.
 
 ![Model Kit interactive linked-slider lab](docs/assets/explainer-lab.png)
+
+---
+
+## Flight Deck — reference host and demo
+
+`npm run deck` starts the **reference host** and serves the **Flight Deck** at <http://127.0.0.1:4317>. It is a complete day inside the budget broker: meters, spend, the Token Suite apps and the T3 Code agent are simulated, while the engine, SQLite persistence, single-writer service, scheduler, SSE stream and Priors poller are real. No credentials or wallet are needed. The host polls the live Priors API every 6 hours (first poll on start) and keeps the bundled snapshot if the network is unavailable.
+
+- **Guided tour (8 beats):** morning rates → linked cap → start/wait/deny → the day spends → the promo cliff at midnight → meter vs. tracker mismatch with an evidence packet, T3 prompt and confirmed verdict → switch/renew/release/expire handoff → local backup mode and back. Every public feature is exercised; then free play unlocks the same controls the API exposes.
+- **Host capabilities:** SQLite-backed engine state, meta and activity log; all-or-nothing mutations; Priors polled on a regular interval with poll history, failure streak and last-good snapshot; scheduler loop for lease expiry and stale meters; Server-Sent Events so the UI refreshes when the background poller writes.
+- **Docs:** [`docs/HOST.md`](docs/HOST.md) covers the API, environment variables, persistence model, poll semantics and simulation rules.
+
+```bash
+npm run deck                                  # http://127.0.0.1:4317, db at host/data/deck.sqlite
+npm run deck -- --port 4400 --no-poll         # args pass through to host/server.mjs
+DECK_PRIORS_POLL_MS=900000 npm run deck       # poll Priors every 15 minutes (env, min 5 s)
+```
+
+![Model Kit Flight Deck — after Beat 4, the day spends](docs/assets/flight-deck.png)
+
+### How it works, in plain terms
+
+Priors supplies the price side (what a plan is worth, and which dated offers change it). Meters and app spend reports supply the usage side. The broker turns a price into a dollar cap, a cap into percent on each plan limit, and a percent into a yes/no answer for each run.
+
+```mermaid
+flowchart TD
+  A["Plan prices<br/>What each plan is worth,<br/>with current offers"] --> D["What a dollar buys<br/>One cap, shown as a percent<br/>of each plan limit"]
+  B["Meter readings<br/>How full each plan is right now"] --> E["May this run start?<br/>Go · wait · no"]
+  C["Spend reports<br/>What the apps say they used"] --> E
+  A --> E
+  A --> F["Is a running job still safe?<br/>Keep going · pause · stop"]
+  B --> F
+  E --> G["Run permit<br/>A temporary, dollar-capped<br/>permit for one run"]
+  G --> F
+  F --> C
+  B --> H["Look for surprises<br/>Meter and spend disagree,<br/>or a cap is reached"]
+  F --> H
+  H --> I["Ask a person (or a T3 agent)<br/>Check the evidence, then<br/>correct prices or dismiss the alert"]
+  I --> A
+  A --> J["What to watch next<br/>Resets · permit expiries · offer deadlines"]
+```
 
 ---
 
@@ -223,8 +264,13 @@ src/
   engine.ts           createEngine, applyPriorsSnapshot, recordSpend, addMeterSample, serialization
   cli.ts              demo + fixture replay CLI
   state.ts            revision/prototype-safe helpers
+host/
+  server.mjs          reference host: HTTP API, SSE change stream, static Flight Deck, CLI
+  service.mjs         BrokerService: single writer, rollback, Priors poller, scheduler, simulator
+  store.mjs           SQLite store (engine snapshot, meta, activity log, poll history)
+  public/             Flight Deck UI (index.html, styles.css, app.js) — no build step
 scripts/sync-priors.mjs  refresh the bundled Priors snapshot
-test/                 unit + audit regression + Priors tests
+test/                 unit + audit regression + Priors tests, host.test.mjs (host + 8-beat day)
 fixtures/             replay fixture
 docs/audits/          three independent audit reports
 explainer/            self-contained HTML explainer
@@ -232,10 +278,21 @@ explainer/            self-contained HTML explainer
 
 ## Known boundaries
 
-- Priors gives plan-level monthly value and promotions; it does not give your live remaining quota, per-run spend, or a 5-hour/weekly split. Window shares (especially Claude's 5-hour) are explicit configurable approximations; local measurement is the backup and the smoke detector.
-- The core is a pure in-process library. One local owning service/transactional store is still needed to coordinate Token Build, Token Solve and Token Share safely.
-- The local estimator does not override Priors automatically. A `prior-mismatch` signal needs a human/agent decision (refresh Priors snapshot, add a promo or fix the meter).
-- Plans are keyed by tool + plan name; a multi-account dimension and a standalone dashboard are future work.
+Closed by the reference host (`host/`, `docs/HOST.md`):
+
+- **One owner and durable transactions.** `BrokerService` is the single writer. Each mutation runs through the engine and is committed atomically with its activity event to SQLite; if the engine or the commit throws, memory is restored from the pre-mutation snapshot. Restarting resumes the clock, cap, leases, signals, dedupe set and poll history.
+- **Priors refreshed on a regular interval.** The host polls on start and then every `DECK_PRIORS_POLL_MS` (default 6 h). New snapshots are applied with `applyPriorsSnapshot`; identical snapshots are logged without a revision bump; failures keep the last good snapshot and increment a visible streak; manual polls use the same path. In local-only mode polls only cache the snapshot.
+- **Daemon, scheduler and ingestion surface.** A scheduler loop acts on lease expiry and stale meters; the engine's `nextWakeups()` is exposed as a timeline; apps and sensors report spend and meter samples over the HTTP API (the simulated apps use that same path).
+- **Revision consistency.** `detectStaleMeters` (a.k.a. `scanForStaleMeters`) now bumps `state.revision` when it adds signals, so revision-keyed caches notice.
+
+Still open or deliberately bounded:
+
+- **Multiple accounts and seats.** Plans are keyed by tool + plan name, so two Claude Pro accounts need separate engine states until an `accountId` dimension exists. `Tool` is still `claude | google | opencode` even though Priors covers far more companies.
+- **Real provider adapters.** The host ships simulated apps/providers plus the HTTP ingest surface; reading real T3/provider logs or scraping provider meters is still an integration project. Meter polling cadence belongs to the host, and meter lag can still overshoot the safety margin slightly.
+- **Window-share assumptions.** Priors gives plan-level monthly value and promotions, not live quota or per-window splits. Claude's 5-hour share remains the configurable `claudeSessionShareOfWeekly` (default 0.14 of weekly).
+- **Local mode trusts the meter.** With Priors off, prices come from local stretches only — the Flight Deck shows the 50% weekly error caused by outside usage. Switching Priors back restores the snapshot's promo registry; user-confirmed promos added on top are not merged, so re-apply them if still valid.
+- **Hidden usage vs. a quiet rate cut** remain indistinguishable; signals and evidence go to a human or T3 agent rather than silently repricing.
+- **Security and multi-user deployment.** The host has no auth, TLS or CORS policy and binds `127.0.0.1` by default. Do not expose it to a network as-is. The package is `private`, and there is no CI workflow yet.
 
 ## License
 

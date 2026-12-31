@@ -912,5 +912,7 @@ export function detectStaleMeters(state: EngineState, now: number): Signal[] {
     state.signals.push(stored);
     added.push(stored);
   }
+  // Stale-meter signals are state mutations too: bump the revision so caches and hosts notice.
+  if (added.length) touch(state);
   return added;
 }

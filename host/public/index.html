@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Model Kit · Flight Deck</title>
+  <meta name="description" content="A guided day inside the Model Kit budget broker: one linked dollar cap, leases, meter reconciliation, Priors polling and a simulated T3 Code investigation loop." />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◆</span>
+      <div class="brand-text"><strong>MODEL KIT</strong><span>Flight Deck</span></div>
+    </div>
+    <div class="clock" title="Simulated clock. The host controls it; nothing here runs in real time.">
+      <span class="clock-dot" aria-hidden="true"></span>
+      <div class="clock-text"><span class="kicker">SIMULATED CLOCK</span><strong id="clockDate">—</strong></div>
+    </div>
+    <div class="priors-pill" id="priorsPill" aria-live="polite"></div>
+    <div class="top-actions">
+      <button class="btn ghost small" data-action="poll-priors">Poll Priors</button>
+      <button class="btn ghost small" data-action="reset-deck">Reset deck</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="rail panel" aria-label="Guided tour">
+      <div class="rail-head"><span class="kicker">THE DAY</span><span class="rail-count" id="tourProgress">0 / 8</span></div>
+      <ol id="tourList" class="tour-list"></ol>
+      <div class="rail-actions">
+        <button class="btn ghost small block" data-action="toggle-free" id="freeToggle">Switch to free play</button>
+      </div>
+      <div class="rail-foot">
+        <p><strong>No real providers, money or agents were touched.</strong> Meters, spend and the T3 agent are simulated. The engine, SQLite store, scheduler, SSE stream and Priors poller are real.</p>
+        <details>
+          <summary>Assumptions in this world</summary>
+          <dl id="assumptionsList" class="kv"></dl>
+        </details>
+      </div>
+    </aside>
+
+    <section class="main" aria-label="Budget broker">
+      <section class="panel stage" id="stagePanel">
+        <div class="stage-head">
+          <div>
+            <span class="kicker" id="stageKicker">BEAT 1 / 8</span>
+            <h1 id="stageTitle">—</h1>
+          </div>
+          <div class="stage-nav">
+            <button class="btn ghost small" data-action="prev-beat" id="prevBeat">← Back</button>
+            <button class="btn ghost small" data-action="next-beat" id="nextBeat">Next beat →</button>
+          </div>
+        </div>
+        <p class="lead" id="stageLead"></p>
+        <div class="stage-actions">
+          <button class="btn primary" id="stageRun" data-action="run-beat">Run beat</button>
+          <button class="btn ghost" id="stageAlt" data-action="alt-beat" hidden></button>
+        </div>
+        <div class="result" id="stageResult" hidden></div>
+
+        <div id="freePlay" class="freeplay" hidden>
+          <div class="fp-grid">
+            <form class="fp" data-form="admit">
+              <h4>Admit a lease</h4>
+              <div class="field-row">
+                <label>App<select name="app" data-options="apps"></select></label>
+                <label>Run id<input name="runId" value="run-play-1" autocomplete="off" /></label>
+              </div>
+              <div class="field-row">
+                <label>Plan<select name="plan" data-options="plans"></select></label>
+                <label>Cap $<input name="capUsd" type="number" min="1" step="1" value="10" /></label>
+              </div>
+              <button class="btn primary small" type="submit">Admit</button>
+            </form>
+            <form class="fp" data-form="advance">
+              <h4>Advance the clock</h4>
+              <div class="field-row">
+                <label>Minutes<input name="minutes" type="number" min="1" max="64800" step="1" value="15" /></label>
+                <label>Outside usage $ (Claude weekly)<input name="hidden" type="number" min="0" step="1" value="0" /></label>
+              </div>
+              <p class="muted tiny">Active “continue” leases spend at their app pace while the clock moves.</p>
+              <button class="btn primary small" type="submit">Advance</button>
+            </form>
+            <form class="fp" data-form="switch">
+              <h4>Switch a lease to a backup plan</h4>
+              <div class="field-row">
+                <label>From lease<select name="leaseId" data-options="activeLeases"></select></label>
+                <label>To plan<select name="plan" data-options="plans"></select></label>
+              </div>
+              <div class="field-row">
+                <label>Cap $<input name="capUsd" type="number" min="1" step="1" value="10" /></label>
+                <label>New run id<input name="runId" value="run-backup-1" autocomplete="off" /></label>
+              </div>
+              <button class="btn ghost small" type="submit">Switch (old lease released only if this starts)</button>
+            </form>
+          </div>
+          <details class="fp-more">
+            <summary>Manual tools: report spend, send a meter sample</summary>
+            <div class="fp-grid">
+              <form class="fp" data-form="spend">
+                <h4>Report spend (recordSpend)</h4>
+                <div class="field-row">
+                  <label>App<select name="app" data-options="apps"></select></label>
+                  <label>Run id<input name="runId" value="run-manual-1" autocomplete="off" /></label>
+                </div>
+                <div class="field-row">
+                  <label>Plan<select name="plan" data-options="plans"></select></label>
+                  <label>USD $<input name="usd" type="number" min="0.01" step="0.01" value="1.5" /></label>
+                </div>
+                <div class="field-row">
+                  <label>Lease<select name="leaseId" data-options="activeLeasesWithAuto"></select></label>
+                  <label>&nbsp;<button class="btn ghost small" type="submit">Record spend</button></label>
+                </div>
+              </form>
+              <form class="fp" data-form="meter">
+                <h4>Send a meter sample (addMeterSample)</h4>
+                <div class="field-row">
+                  <label>Window<select name="windowKey" data-options="windows"></select></label>
+                  <label>Used %<input name="usedPercent" type="number" min="0" max="100" step="0.1" value="50" /></label>
+                </div>
+                <div class="field-row">
+                  <label>Resets in (min, blank = keep)<input name="resetsInMin" type="number" min="1" step="1" placeholder="keep" /></label>
+                  <label>&nbsp;<button class="btn ghost small" type="submit">Send sample</button></label>
+                </div>
+              </form>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section class="panel mixer" id="mixerPanel" aria-label="Linked dollar cap">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">LINKED DOLLAR CAP</span>
+            <h2>One cap. Every slider shows the same money.</h2>
+          </div>
+          <span class="tag mint">canonical · API-list USD</span>
+        </div>
+        <div class="mixer-top">
+          <label class="cap-big" for="capInput">
+            <span>$</span><input id="capInput" type="number" min="0" max="100000" step="1" inputmode="decimal" aria-label="Dollar cap" /><em>cap</em>
+          </label>
+          <div class="chips" id="ceilingChips"></div>
+        </div>
+        <div class="sliders" id="mixerRows"></div>
+        <p class="hint" id="mixerHint"></p>
+      </section>
+
+      <section class="plans" id="plans" aria-label="Plans"></section>
+
+      <section class="panel leases" id="leasesPanel">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">BUDGET BROKER</span>
+            <h2>Leases</h2>
+          </div>
+          <span class="tag" id="leaseSummary">—</span>
+        </div>
+        <div id="leaseList"></div>
+      </section>
+    </section>
+
+    <aside class="inspector panel" aria-label="Inspector">
+      <nav class="tabs" id="tabs" role="tablist">
+        <button data-tab="signals" class="active" role="tab">Signals <span class="tab-count" id="tabSignalCount"></span></button>
+        <button data-tab="investigate" role="tab">Investigate</button>
+        <button data-tab="timeline" role="tab">Timeline</button>
+        <button data-tab="priors" role="tab">Priors</button>
+        <button data-tab="activity" role="tab">Activity</button>
+        <button data-tab="state" role="tab">State</button>
+      </nav>
+      <div class="tab-body">
+        <div class="tabpane" data-pane="signals" id="paneSignals"></div>
+
+        <div class="tabpane" data-pane="investigate" id="paneInvestigate" hidden>
+          <div class="inv-head">
+            <span class="kicker">EVIDENCE → T3 CODE</span>
+            <h3 id="invTitle">No packet yet</h3>
+            <p class="muted" id="invTarget">Use “Investigate” on a signal or plan card to build an evidence packet and a prompt for a T3 Code agent.</p>
+          </div>
+          <div class="inv-actions">
+            <div class="chip-row">
+              <button class="chip" data-action="verdict-preset" data-preset="outside">Preset: other device (no change)</button>
+              <button class="chip" data-action="verdict-preset" data-preset="promo">Preset: new 1.5× promo</button>
+            </div>
+            <textarea id="verdictText" spellcheck="false" rows="8" aria-label="Agent verdict JSON" placeholder='{"verdict":"unknown","confidence":"medium","explanation":"…","suggestedPromos":[],"suggestedNormalRate":null}'></textarea>
+            <label class="check"><input type="checkbox" id="verdictConfirm" /> <span>I confirm this verdict — apply its promo or rate changes</span></label>
+            <div class="btn-row">
+              <button class="btn primary small" data-action="apply-verdict">Apply confirmed verdict</button>
+              <button class="btn ghost small" data-action="ack-latest">Acknowledge signal</button>
+              <button class="btn ghost small" data-action="resolve-latest">Resolve signal</button>
+            </div>
+            <div class="result small" id="verdictResult" hidden></div>
+          </div>
+          <div class="prompt-head">
+            <span class="kicker">PROMPT FOR A T3 CODE AGENT</span>
+            <button class="btn ghost small" data-action="copy-prompt">Copy prompt</button>
+          </div>
+          <pre id="invPrompt" class="prompt">—</pre>
+        </div>
+
+        <div class="tabpane" data-pane="timeline" id="paneTimeline" hidden></div>
+        <div class="tabpane" data-pane="priors" id="panePriors" hidden></div>
+        <div class="tabpane" data-pane="activity" id="paneActivity" hidden></div>
+
+        <div class="tabpane" data-pane="state" id="paneState" hidden>
+          <div class="inv-head">
+            <span class="kicker">HOST STATE</span>
+            <h3>Save, restore, inspect</h3>
+            <p class="muted">Every mutation is committed to SQLite on the host. Engine state itself is portable JSON — export it, edit the world, import it.</p>
+          </div>
+          <dl class="kv" id="stateKv"></dl>
+          <div class="btn-row">
+            <button class="btn ghost small" data-action="export-state">Export state</button>
+            <button class="btn ghost small" data-action="copy-state">Copy box</button>
+            <button class="btn primary small" data-action="import-state">Import from box</button>
+          </div>
+          <textarea id="stateText" spellcheck="false" rows="9" aria-label="Serialized engine state" placeholder="Click “Export state” to load the engine JSON here, paste another snapshot, then “Import from box”."></textarea>
+          <div class="result small" id="stateResult" hidden></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
