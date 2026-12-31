@@ -15,14 +15,16 @@
     "dist",
     "README.md",
     "explainer",
-    "docs"
+    "docs",
+    "scripts"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.ts",
     "demo": "node src/cli.ts demo",
-    "replay": "node src/cli.ts replay"
+    "replay": "node src/cli.ts replay",
+    "sync-priors": "node scripts/sync-priors.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

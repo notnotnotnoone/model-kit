@@ -13,6 +13,7 @@ import type {
 } from "./types.ts";
 import { TOOL_COMPANY, rateKey, publishedWindow, PUBLISHED_WINDOWS } from "./plans.ts";
 import { activeMultiplier, slicesNominalUsd, slicesNormalizedUsd } from "./promos.ts";
+import { priorsRateEstimate } from "./priors.ts";
 import { own, touch } from "./state.ts";
 
 export function currentEpoch(state: EngineState, key: string): RateEpoch | null {
@@ -276,6 +277,12 @@ export function estimateRate(
   window: string,
   now: number,
 ): RateEstimate {
+  // Priors is primary: plans, plan value and dated promotions come from its API/snapshot.
+  // Local epoch estimation is used only when Priors has no figure for this plan/window (backup)
+  // or when state.priors is explicitly null (offline/local-only mode).
+  const primary = priorsRateEstimate(state, tool, plan, window, now);
+  if (primary) return primary;
+
   const key = rateKey(tool, plan, window);
   const epoch = currentEpoch(state, key);
   const promoMultiplier = activeMultiplier(state.promos, TOOL_COMPANY[tool], now);

@@ -13,7 +13,8 @@ export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
 export function newState(options: Parameters<typeof createEngine>[0] = {}): EngineState {
-  return createEngine({ now: T0, promos: [], seedPublished: false, ...options });
+  // These helpers exercise the local-backup / inconsistency-sensor path with Priors disabled.
+  return createEngine({ now: T0, priors: null, promos: [], seedPublished: false, ...options });
 }
 
 export function claudeSample(

@@ -66,6 +66,7 @@ const ACTIONABLE: ReadonlySet<Signal["kind"]> = new Set([
   "promo-boundary-mismatch",
   "unexpected-drop",
   "stale-meter",
+  "prior-mismatch",
 ]);
 
 function latestSignalSampleAt(state: EngineState, tool: Tool, plan: string, window: string | null, now: number): Map<string, number> {

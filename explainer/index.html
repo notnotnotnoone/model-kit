@@ -217,10 +217,10 @@
   <div class="wrap hero">
     <div class="eyebrow">Token Suite · Model Kit core v0.1</div>
     <h1>The usage math that keeps <em>AI plans honest.</em></h1>
-    <p class="lede">A subscription dashboard tells you what percent of a plan is left. It never tells you what that percent <em>buys</em>, who spent it, or when a run must stop. Model Kit is the pure TypeScript core that works all three out — from meter ticks, raw spend and dated promotions.</p>
+    <p class="lede">Model Kit is the linked budget control and plan-rate engine behind Token Build and Token Solve: one dollar cap, every slider moving together, and a broker that admits, pauses and stops runs before the plan does. <strong>Priors</strong> supplies the plan values and dated promotions — including Claude's 2× holiday offer; the local meter is the brake, the backup, and a smoke detector for inconsistencies.</p>
     <div class="stats">
-      <div class="stat"><b>112</b><span>tests, including <span class="unit">28</span> audit regressions</span></div>
-      <div class="stat"><b>3</b><span>independent adversarial audits</span></div>
+      <div class="stat"><b>126</b><span>tests, including <span class="unit">Priors</span> primary + audit regressions</span></div>
+      <div class="stat"><b>Priors</b><span>primary plan value &amp; dated promos</span></div>
       <div class="stat"><b>0</b><span>runtime dependencies (Node 22.19+)</span></div>
       <div class="stat"><b>1</b><span>JSON-serialisable state object</span></div>
     </div>
@@ -275,8 +275,8 @@
       <div class="section-head">
         <div class="kicker">02 · The pipeline</div>
         <div>
-          <h2>From a 1% tick to a recent-epoch rate.</h2>
-          <p class="sub">Nothing is learned from all-time averages. A rate is built from <strong>recent clean stretches</strong> only: the newest clean movement is weighted most, old epochs are closed, and stale evidence ages out.</p>
+          <h2>Priors is primary. The meter is the brake and the smoke detector.</h2>
+          <p class="sub"><code>https://mypriors.com/api/v1/subsidies</code> gives plan value per dollar, model multiples and dated promotions — we ship its snapshot and refresh with <code>npm run sync-priors</code>. Plan value ÷ snapshot promo gives a normal rate; the active promo gives today's effective rate. The local estimator below stays as a <strong>backup</strong> and an <strong>inconsistency sensor</strong>: Priors is never silently rewritten.</p>
         </div>
       </div>
 
@@ -308,9 +308,24 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:18px; border-color:#5b4a27; background:linear-gradient(180deg, rgba(246,199,107,.07), rgba(13,20,29,.92));">
+        <span class="tag warn">primary source</span>
+        <h3 style="margin-top:12px">Priors API → normal rate → effective rate</h3>
+        <div class="formula"><span class="c">// snapshot 2026-12-31 · v fb97a4d645de</span>
+Claude Pro: feeUsd <span class="n">20</span>, valuePerDollar <span class="n">93.4</span> (2× holiday offer counted)
+promotions[0]: anthropic · multiple <span class="n">2</span> · 2026-12-21T19:00Z → 2027-01-04T00:00Z
+
+<span class="g">normalValuePerDollar</span> = 93.4 / 2 = 46.7
+<span class="g">normalMonthlyUsd</span>     = 20 × 46.7 = $934
+<span class="g">weekly normal</span>        = 934 × (1 / 4.345) / 100 = $2.151 / point
+<span class="g">weekly effective</span>     = 2.151 × 2 = $4.301 / point   <span class="c">// after Jan 4 → $2.151</span>
+<span class="g">5-hour normal</span>        = weekly × 0.14 = $0.301 / point <span class="c">// configurable window share</span></div>
+        <p class="small muted" style="margin-top:12px">OpenCode's published 20/50/100 window split is used directly. Google supplies weekly only (1/4.345). Missing plan/window → the audited local estimator (below) is the backup. A clean local stretch that disagrees with Priors by &gt;25% raises <code>prior-mismatch</code> with both rates for a T3 Code agent — it does not change Priors.</p>
+      </div>
+
       <div class="grid-2">
         <div class="card">
-          <span class="tag good">confidence ladder</span>
+          <span class="tag good">local backup · confidence ladder</span>
           <h3 style="margin-top:12px">Watching every point, alerting on the chunk</h3>
           <table>
             <thead><tr><th>Points</th><th>State</th><th>Can it vote?</th></tr></thead>
@@ -344,29 +359,30 @@ band = [ min(rate·(1−error), minRate),
       </div>
 
       <div class="card" style="margin-top:18px">
-        <span class="tag good">what a real measurement looks like</span>
-        <h3 style="margin-top:12px">Claude Pro during the 2× holiday offer</h3>
+        <span class="tag good">Priors snapshot · Claude Pro</span>
+        <h3 style="margin-top:12px">What the primary source gives us right now</h3>
         <div class="grid-3" style="margin-top:12px">
           <div>
             <div class="muted small">5-hour session</div>
-            <div class="mono" style="font-size:22px; color:var(--accent)">$0.305 <span class="muted" style="font-size:13px">normal/point</span></div>
-            <p class="small muted" style="margin-top:8px">Effective during the offer: <strong>$0.610</strong>. After the offer: <strong>$0.305</strong>.</p>
+            <div class="mono" style="font-size:22px; color:var(--accent)">$0.301 <span class="muted" style="font-size:13px">normal/point</span></div>
+            <p class="small muted" style="margin-top:8px">Effective during the offer: <strong>$0.602</strong>. After the offer: <strong>$0.301</strong>. Window share is the configurable 0.14 of weekly.</p>
           </div>
           <div>
             <div class="muted small">Weekly</div>
-            <div class="mono" style="font-size:22px; color:var(--accent)">$2.35 <span class="muted" style="font-size:13px">normal/point</span></div>
-            <p class="small muted" style="margin-top:8px">Effective during the offer: <strong>$4.70</strong>. Chart fallback: ~$2.15 normal, promoted to ~$4.30.</p>
+            <div class="mono" style="font-size:22px; color:var(--accent)">$2.151 <span class="muted" style="font-size:13px">normal/point</span></div>
+            <p class="small muted" style="margin-top:8px">Effective during the offer: <strong>$4.301</strong>. After the offer: <strong>$2.151</strong>.</p>
           </div>
           <div>
-            <div class="muted small">Holiday multiplier</div>
+            <div class="muted small">Priors promotion</div>
             <div class="mono" style="font-size:22px; color:var(--amber)">×2</div>
-            <p class="small muted" style="margin-top:8px">Dec 21 → Jan 3, from the dated promo registry. Start inclusive, end exclusive.</p>
+            <p class="small muted" style="margin-top:8px">2026-12-21T19:00Z → 2027-01-04T00:00Z, scraped into the snapshot and adopted as a dated promo. Start inclusive, end exclusive.</p>
           </div>
         </div>
-        <div class="formula" style="margin-top:16px"><span class="c">// illustrative weekly observation: 5 points moved, $23.50 nominal work at 2× promo</span>
-normalisedUsd = 23.50 / 2 = 11.75
-<span class="g">normalRate</span>    = 11.75 / 5 = 2.35 $/point
-<span class="g">effectiveRate</span> = 2.35 × 2 = 4.70 $/point    <span class="c">// offer ends → back to 2.35</span></div>
+        <div class="formula" style="margin-top:16px"><span class="c">// from the Priors snapshot</span>
+feeUsd 20 × valuePerDollar 93.4 = $1,868/mo with the offer counted
+<span class="g">normal</span> = $1,868 / 2 = $934/mo  →  weekly $934 / 4.345 / 100 = $2.151 / 1%
+<span class="g">effective during 2× offer</span> = $2.151 × 2 = $4.301 / 1%
+<span class="g">5-hour</span> normal = $2.151 × 0.14 = $0.301 / 1%  →  effective $0.602 / 1%</div>
       </div>
     </div>
   </section>
@@ -377,7 +393,7 @@ normalisedUsd = 23.50 / 2 = 11.75
         <div class="kicker">03 · Try it</div>
         <div>
           <h2>One dollar cap. Every slider moves.</h2>
-          <p class="sub">This is the linked-control math from the real engine. The dollar cap is canonical. Drag it, or flip the holiday offer off, and watch the percent views and the 5-hour mixed badge move while the dollar value stays put. The numbers use the measured Claude Pro rates and a plan at 66.2% session / 66% weekly used with a 5-point safety margin.</p>
+          <p class="sub">This is the linked-control math from the real engine. The dollar cap is canonical. Drag it, or flip the Priors holiday offer off, and watch the percent views and the 5-hour mixed badge move while the dollar value stays put. The numbers use Priors snapshot Claude Pro values and a plan at 66.2% session / 66% weekly used with a 5-point safety margin.</p>
         </div>
       </div>
 
@@ -390,42 +406,42 @@ normalisedUsd = 23.50 / 2 = 11.75
           <label class="switch" for="promoToggle">
             <input id="promoToggle" type="checkbox" checked>
             <span class="track" aria-hidden="true"></span>
-            Holiday 2× offer active
+            Priors holiday ×2 offer active
           </label>
         </div>
 
         <div class="cap-display">
           <span class="big" id="capValue">$20.00</span>
-          <span class="hint">dollar cap (canonical) · <span id="ceilingHint">ceiling right now $109.04</span></span>
+          <span class="hint">dollar cap (canonical) · <span id="ceilingHint">ceiling right now $93.55</span></span>
         </div>
         <label for="capRange" class="small muted">Drag the dollar cap — max is the tightest non-rolling room above the 5-point safety margin</label>
-        <input id="capRange" type="range" min="0" max="109.04" step="0.01" value="20" aria-describedby="labResult">
+        <input id="capRange" type="range" min="0" max="93.55" step="0.01" value="20" aria-describedby="labResult">
 
         <div class="sliders" id="labResult" aria-live="polite">
           <div class="slider-row">
             <div class="slider-top">
               <span class="name">5-hour session <span class="tag" style="margin-left:6px">rolls over</span></span>
-              <span class="value"><span class="badge hidden" id="fiveBadge">1×</span><span id="fivePct">32.79%</span></span>
+              <span class="value"><span class="badge hidden" id="fiveBadge">1×</span><span id="fivePct">33.21%</span></span>
             </div>
-            <div class="bar"><i id="fiveBar" style="width:32.8%"></i></div>
+            <div class="bar"><i id="fiveBar" style="width:33.2%"></i></div>
             <div class="slider-note" id="fiveNote">Mixed number: whole extra 5-hour windows sit on the side, remainder on the slider. 159% → 1× beside it and 59% shown.</div>
           </div>
           <div class="slider-row">
             <div class="slider-top">
               <span class="name">weekly <span class="tag" style="margin-left:6px">does not roll</span></span>
-              <span class="value" id="weekPct">4.26%</span>
+              <span class="value" id="weekPct">4.65%</span>
             </div>
-            <div class="bar weekly"><i id="weekBar" style="width:4.3%"></i></div>
+            <div class="bar weekly"><i id="weekBar" style="width:4.7%"></i></div>
             <div class="slider-note">Same dollars, expressed as percent of the weekly limit at the current effective rate.</div>
           </div>
         </div>
 
         <div class="lab-foot">
-          <div class="mini"><span>effective 5-hour rate</span><b id="miniSession">$0.610 / pt</b></div>
-          <div class="mini"><span>effective weekly rate</span><b id="miniWeekly">$4.70 / pt</b></div>
-          <div class="mini"><span>conservative ceiling</span><b id="miniCeiling">$109.04</b></div>
+          <div class="mini"><span>effective 5-hour rate</span><b id="miniSession">$0.602 / pt</b></div>
+          <div class="mini"><span>effective weekly rate</span><b id="miniWeekly">$4.30 / pt</b></div>
+          <div class="mini"><span>conservative ceiling</span><b id="miniCeiling">$93.55</b></div>
         </div>
-        <p class="small muted" style="margin-top:14px">When the offer ends, each dollar buys twice the percentage points: the same $20 becomes ~65.6% of the 5-hour limit and ~8.5% of the weekly limit, while the ceiling shrinks from $109.04 to $54.52. The meter is still what stops the run. <code>budgetView()</code> and <code>planCeiling()</code> produce these numbers.</p>
+        <p class="small muted" style="margin-top:14px">When the Priors offer ends, each dollar buys twice the percentage points: the same $20 becomes ~66.4% of the 5-hour limit and ~9.3% of the weekly limit, while the ceiling shrinks from $93.55 to $46.78. The meter is still what stops the run. <code>budgetView()</code> and <code>planCeiling()</code> produce these numbers.</p>
       </div>
     </div>
   </section>
@@ -622,7 +638,7 @@ stale / no rate / expired         → <span class="r">stop</span></div>
         <div class="kicker">07 · What was built</div>
         <div>
           <h2>A portable core, not a dashboard.</h2>
-          <p class="sub">The repository is <code>c:\projects\products\model-kit</code>: pure TypeScript, Node 22.19+, zero runtime dependencies. Everything below is real and tested — 112 passing tests at the time this page was written, including 28 regression tests written from the audit findings.</p>
+          <p class="sub">The repository is <code>c:\projects\products\model-kit</code>: pure TypeScript, Node 22.19+, zero runtime dependencies. Everything below is real and tested — 126 passing tests at the time this page was written, including Priors primary tests and regression tests written from the audit findings.</p>
         </div>
       </div>
 
@@ -631,10 +647,11 @@ stale / no rate / expired         → <span class="r">stop</span></div>
           <div class="bar-top"><span>terminal</span><span>model-kit</span></div>
 <pre><span class="c"># install, test, build</span>
 npm install
-npm test            <span class="c"># 112 pass, 0 fail</span>
+npm test            <span class="c"># 126 pass, 0 fail</span>
 npm run build
+npm run sync-priors <span class="c"># refresh from mypriors.com API</span>
 
-<span class="c"># synthetic Claude Pro / holiday offer scenario</span>
+<span class="c"># Priors-primary Claude Pro / 2× holiday offer scenario</span>
 npm run demo
 node dist/cli.js demo --json
 
@@ -644,14 +661,16 @@ node dist/cli.js replay fixtures/opencode-admission.json --json</pre>
         <div class="snippet">
           <div class="bar-top"><span>src/index.ts</span><span>API surface</span></div>
 <pre><span class="k">import</span> {
-  createEngine, addMeterSample, recordSpend,
+  createEngine, fetchPriors, applyPriorsSnapshot,
+  addMeterSample, recordSpend,
   admitLease, evaluateLease, estimateRate,
   planCeiling, budgetView, buildEvidencePacket,
-  buildInvestigationPrompt, repricePromos,
-  nextWakeups,
+  buildInvestigationPrompt, nextWakeups,
 } <span class="k">from</span> <span class="s">"model-kit"</span>;
 
+<span class="c">// Priors snapshot + its dated promotions are the default primary source</span>
 <span class="k">const</span> state = createEngine({ now: Date.now() });
+<span class="c">// refresh whenever the host wants: applyPriorsSnapshot(state, await fetchPriors(), Date.now())</span>
 
 <span class="c">// 1 · meter reading  +  2 · tracked spend</span>
 addMeterSample(state, {
@@ -712,11 +731,12 @@ buildInvestigationPrompt(
 
 <script>
 (() => {
-  // Mirrors the demo state: Claude Pro, 66.2% session used, 66% weekly used, 5-point margin.
-  // Weekly conservative low = $3.76/pt (2x) / $1.88/pt (normal); 29 weekly points available above margin.
+  // Mirrors the Priors-primary demo state: Claude Pro snapshot 2026-12-31, 66.2% session used,
+  // 66% weekly used, 5-point margin. Weekly conservative low = $3.226/pt (2x) / $1.613/pt (normal);
+  // 29 weekly points available above margin. Ceilings: 29×3.226=93.55 / 29×1.613=46.78.
   const rates = {
-    promo: { session: 0.610, weekly: 4.700, ceiling: 109.04 },
-    normal: { session: 0.305, weekly: 2.350, ceiling: 54.52 }
+    promo: { session: 0.6022, weekly: 4.3013, ceiling: 93.55 },
+    normal: { session: 0.3011, weekly: 2.1507, ceiling: 46.78 }
   };
   const toggle = document.getElementById('promoToggle');
   const range = document.getElementById('capRange');
@@ -755,7 +775,7 @@ buildInvestigationPrompt(
     const split = splitMixed(five);
 
     capValue.textContent = money(cap);
-    ceilingHint.textContent = 'ceiling right now ' + money(mode.ceiling) + (toggle.checked ? ' · 2× offer active' : ' · at normal counting');
+    ceilingHint.textContent = 'ceiling right now ' + money(mode.ceiling) + (toggle.checked ? ' · Priors 2× offer active' : ' · at normal counting');
     fivePct.textContent = fmtPct(split.remainder) + '   (' + fmtPct(five) + ' total)';
     if (split.extra > 0) {
       fiveBadge.textContent = split.extra + '×';

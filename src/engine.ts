@@ -1,8 +1,11 @@
 // Engine facade: state creation, spend recording and convenience exports.
-import type { EngineConfig, EngineState, LimitPolicy, Promo, Signal, SpendEvent } from "./types.ts";
+import type { EngineConfig, EngineState, LimitPolicy, PriorsData, Promo, Signal, SpendEvent } from "./types.ts";
 import { DEFAULT_CONFIG } from "./types.ts";
 import { HOLIDAY_PROMO, validatePromos } from "./promos.ts";
+import { normalizePriors, priorsPromos } from "./priors.ts";
+import { PRIORS_SNAPSHOT } from "./priors-snapshot.ts";
 import { seedPublishedRates } from "./rates.ts";
+import { repricePromos } from "./repricing.ts";
 import {
   detectStaleMeters,
   normalizedSpend,
@@ -15,10 +18,13 @@ import { getLease, own, touch } from "./state.ts";
 
 export interface CreateEngineOptions {
   now?: number;
+  /** Overrides Priors' promotion list. Omit to use Priors' dated promotions (the primary registry). */
   promos?: readonly Promo[];
+  /** Priors snapshot/API data. Undefined = bundled snapshot; null = local backup mode only. */
+  priors?: PriorsData | null;
   /** Deep-ish merge for config: top-level keys replace defaults; `policies` merges per limit kind. */
   config?: Partial<Omit<EngineConfig, "policies">> & { policies?: Partial<Record<keyof EngineConfig["policies"], Partial<LimitPolicy>>> };
-  /** Seed chart/published fallback rates as priors. Default true. */
+  /** Seed the old chart/published fallback rates as local priors. Defaults true only when Priors is absent. */
   seedPublished?: boolean;
 }
 
@@ -64,6 +70,8 @@ function validateConfig(config: EngineConfig): void {
   finite("maxRecentObservations", config.maxRecentObservations, (n) => Number.isInteger(n) && n >= 1, "a positive integer");
   finite("maxObservationsPerEpoch", config.maxObservationsPerEpoch, (n) => Number.isInteger(n) && n >= 1, "a positive integer");
   finite("priorUncertaintyRatio", config.priorUncertaintyRatio, (n) => n >= 0 && n < 1, "a number in [0, 1)");
+  finite("inconsistencyTolerance", config.inconsistencyTolerance, (n) => n > 0 && n <= 1, "a number in (0, 1]");
+  finite("claudeSessionShareOfWeekly", config.claudeSessionShareOfWeekly, (n) => n > 0 && n <= 1, "a number in (0, 1]");
   finite("maxStoredSamplesPerKey", config.maxStoredSamplesPerKey, (n) => Number.isInteger(n) && n >= 1, "a positive integer");
   finite("maxStoredSpendEvents", config.maxStoredSpendEvents, (n) => Number.isInteger(n) && n >= 1, "a positive integer");
   finite("maxStoredSignals", config.maxStoredSignals, (n) => Number.isInteger(n) && n >= 1, "a positive integer");
@@ -71,12 +79,14 @@ function validateConfig(config: EngineConfig): void {
 
 export function createEngine(options: CreateEngineOptions = {}): EngineState {
   const now = options.now ?? 0;
-  const promos = options.promos ? validatePromos(options.promos) : [HOLIDAY_PROMO];
+  const priors = options.priors === null ? null : normalizePriors(options.priors ?? PRIORS_SNAPSHOT);
+  const promos = options.promos ? validatePromos(options.promos) : priors ? priorsPromos(priors) : [HOLIDAY_PROMO];
   const state: EngineState = {
     version: 1,
     revision: 0,
     seq: 0,
     config: resolveConfig(options.config),
+    priors,
     promos,
     samples: [],
     spend: [],
@@ -86,8 +96,20 @@ export function createEngine(options: CreateEngineOptions = {}): EngineState {
     leases: {},
     signals: [],
   };
-  if (options.seedPublished !== false) seedPublishedRates(state, now);
+  if (options.seedPublished ?? (priors === null)) seedPublishedRates(state, now);
   return state;
+}
+
+/**
+ * Replace the primary Priors snapshot (e.g. after fetchPriors() on a schedule), adopt its dated
+ * promotions and reprice local backup observations. The meter remains the final brake.
+ */
+export function applyPriorsSnapshot(state: EngineState, data: PriorsData, now = Date.now()): void {
+  const next = normalizePriors(data);
+  state.priors = next;
+  state.promos = priorsPromos(next);
+  repricePromos(state, now);
+  touch(state);
 }
 
 export interface RecordSpendResult {
@@ -242,6 +264,7 @@ export function deserializeState(json: string): EngineState {
   // Older snapshots from before durable dedupe still load; rebuild the id set from the spend ring.
   const state = parsed as EngineState;
   state.config = resolveConfig(state.config as CreateEngineOptions["config"]);
+  state.priors = state.priors ? normalizePriors(state.priors) : null;
   state.promos = validatePromos(state.promos);
   if (!state.revision || !Number.isFinite(state.revision)) state.revision = 0;
   if (!state.spendIds || typeof state.spendIds !== "object") {

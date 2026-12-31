@@ -49,8 +49,8 @@ describe("weighted median and recent-rate uncertainty", () => {
 });
 
 describe("prior seeding and fresh-engine estimates", () => {
-  it("seeds published rates as priors but leaves unmeasured limits empty", () => {
-    const state = createEngine({ now: T0, promos: [] });
+  it("seeds published rates as priors but leaves unmeasured limits empty (local backup mode)", () => {
+    const state = createEngine({ now: T0, priors: null, promos: [] });
     const opencodeMonthly = estimateRate(state, "opencode", "OpenCode Go", "go_monthly", T0);
     assert.equal(opencodeMonthly.normalRate, 1);
     assert.equal(opencodeMonthly.confidence, "prior");
@@ -235,7 +235,7 @@ describe("rate epochs", () => {
 
 describe("allRateEstimates", () => {
   it("lists every seeded or measured rate key sorted", () => {
-    const state = createEngine({ now: T0, promos: [] });
+    const state = createEngine({ now: T0, priors: null, promos: [] });
     addMeterSample(state, { tool: "claude", plan: "Claude Pro", window: "five_hour", kind: "session", at: T0, usedPercent: 10, resetsAt: T0 + 10 * HOUR });
     // no epoch yet for 5h, only a sample, so no rate
     const keys = allKeys(state);

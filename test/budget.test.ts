@@ -40,7 +40,7 @@ function opencodeState(at = T0, used = {} as { session?: number; weekly?: number
 
 describe("dollar cap views and 5-hour rollover", () => {
   it("shows a dollar cap as live percentages, with the mixed badge on the 5-hour limit", () => {
-    const state = createEngine({ now: T0, promos: [HOLIDAY_PROMO], seedPublished: false });
+    const state = createEngine({ now: T0, priors: null, promos: [HOLIDAY_PROMO], seedPublished: false });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "five_hour", normalRate: 0.305, source: "user", at: T0 });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "seven_day", normalRate: 2.35, source: "user", at: T0 });
     const session = budgetView(state, "claude", "Claude Pro", "five_hour", 5, T0);
@@ -89,7 +89,7 @@ describe("plan ceiling", () => {
   });
 
   it("applies the active promo to the ceiling and its 5-hour badge", () => {
-    const state = createEngine({ now: T0, promos: [HOLIDAY_PROMO], seedPublished: false });
+    const state = createEngine({ now: T0, priors: null, promos: [HOLIDAY_PROMO], seedPublished: false });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "five_hour", normalRate: 0.305, source: "user", at: T0 });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "seven_day", normalRate: 2.35, source: "user", at: T0 });
     addMeterSample(state, { tool: "claude", plan: "Claude Pro", window: "five_hour", kind: "session", at: T0, usedPercent: 66.2, resetsAt: T0 + 4 * HOUR });

@@ -17,7 +17,6 @@ import {
   releaseLease,
   scanForStaleMeters,
   budgetView,
-  HOLIDAY_PROMO,
   type CreateEngineOptions,
   type EngineState,
   type MeterSample,
@@ -29,7 +28,7 @@ const HELP = `model-kit core CLI
 
 Usage:
   model-kit demo [--json]
-      Replay a synthetic holiday-promo scenario and print rates, signals, budget views, ceiling and leases.
+      Priors-primary Claude Pro scenario (2x holiday offer from Priors): rates, budget views, ceiling and leases.
 
   model-kit replay <file.json> [--json]
       Replay a fixture of meter, spend, admit, evaluate and release events. Prints final estimates,
@@ -44,37 +43,17 @@ function timerLabel(at: number, base: number): string {
 }
 
 function runDemo(asJson: boolean): void {
-  const T0 = Date.parse("2026-12-30T12:00:00Z");
-  const state = createEngine({ now: T0, promos: [HOLIDAY_PROMO] });
+  const T0 = Date.parse("2026-12-31T12:00:00Z");
+  const state = createEngine({ now: T0 }); // Priors snapshot + dated promotions are the primary source
   const plan = "Claude Pro";
   const resetsSession = T0 + 4 * 3_600_000;
   const resetsWeek = T0 + 4 * 24 * 3_600_000;
 
-  // Start both windows at 20% and 60%.
-  addMeterSample(state, { tool: "claude", plan, window: "five_hour", kind: "session", at: T0, usedPercent: 20, resetsAt: resetsSession, source: "demo" });
-  addMeterSample(state, { tool: "claude", plan, window: "seven_day", kind: "weekly", at: T0, usedPercent: 60, resetsAt: resetsWeek, source: "demo" });
+  // Plan state only: Priors supplies the plan's value and the 2x holiday promotion.
+  addMeterSample(state, { tool: "claude", plan, window: "five_hour", kind: "session", at: T0, usedPercent: 66.2, resetsAt: resetsSession, source: "demo" });
+  addMeterSample(state, { tool: "claude", plan, window: "seven_day", kind: "weekly", at: T0, usedPercent: 66, resetsAt: resetsWeek, source: "demo" });
 
-  // Each 5-minute tick costs $4.70 nominal during Claude's 2x holiday offer ($2.35 normal-rate dollars).
-  // Weekly moves 1 point (normal rate $2.35/point); the 5-hour window moves $4.70 / $0.61 ≈ 7.7 points.
-  for (let i = 1; i <= 6; i++) {
-    const at = T0 + i * 5 * 60_000;
-    const before = state.spend.length;
-    recordSpend(state, {
-      id: `demo-spend-${i}`,
-      at,
-      app: "token-solve",
-      runId: "demo-run",
-      tool: "claude",
-      plan,
-      usd: 4.7,
-      model: "claude-opus-5-6",
-    });
-    void before;
-    addMeterSample(state, { tool: "claude", plan, window: "five_hour", kind: "session", at, usedPercent: +(20 + i * 7.7).toFixed(2), resetsAt: resetsSession, source: "demo" });
-    addMeterSample(state, { tool: "claude", plan, window: "seven_day", kind: "weekly", at, usedPercent: 60 + i, resetsAt: resetsWeek, source: "demo" });
-  }
-
-  const now = T0 + 6 * 5 * 60_000 + 60_000;
+  const now = T0 + 60_000;
   const session = estimateRate(state, "claude", plan, "five_hour", now);
   const weekly = estimateRate(state, "claude", plan, "seven_day", now);
   const ceiling = planCeiling(state, "claude", plan, now);
@@ -101,7 +80,8 @@ function runDemo(asJson: boolean): void {
   const prompt = buildInvestigationPrompt(packet);
 
   const summary = {
-    scenario: "Claude Pro during the 2x holiday offer (Dec 21 - Jan 3)",
+    scenario: "Priors primary · Claude Pro during the 2x holiday offer (Dec 21 - Jan 3)",
+    priors: { date: state.priors?.date, version: state.priors?.version, promos: state.promos.map((p) => ({ company: p.company, times: p.times, from: p.from, to: p.to })) },
     now,
     estimates: [session, weekly],
     ceiling,
@@ -122,7 +102,8 @@ function runDemo(asJson: boolean): void {
   }
 
   console.log(`Model Kit core demo — ${summary.scenario}\n`);
-  console.log("Measured rates (recent clean movement only):");
+  console.log(`Priors snapshot ${state.priors?.date} (v ${state.priors?.version}); promos: ${state.promos.map((p) => `${p.company} ×${p.times}`).join(", ") || "none"}`);
+  console.log("Rates (Priors primary):");
   console.log(`  ${describeEstimate(session)}`);
   console.log(`  ${describeEstimate(weekly)}`);
   console.log(`  Signals: ${state.signals.map((s) => s.kind).join(", ") || "none"}`);

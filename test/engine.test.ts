@@ -34,11 +34,16 @@ describe("engine setup", () => {
     assert.equal(state.config.safetyMarginPoints, 5);
   });
 
-  it("defaults to the holiday promo and published priors; both can be disabled", () => {
+  it("defaults to the Priors snapshot and its dated promotions; local-only mode is explicit", () => {
     const state = createEngine({ now: T0 });
-    assert.deepEqual(state.promos.map((p) => p.id), [HOLIDAY_PROMO.id]);
-    assert.ok(Object.keys(state.epochs).length > 0);
-    const empty = createEngine({ now: T0, promos: [], seedPublished: false });
+    assert.ok(state.priors !== null);
+    assert.equal(state.priors!.date, "2026-12-31");
+    assert.ok(state.promos.some((p) => p.id.startsWith("priors:anthropic") && p.times === 2));
+    const local = createEngine({ now: T0, priors: null });
+    assert.equal(local.priors, null);
+    assert.deepEqual(local.promos.map((p) => p.id), [HOLIDAY_PROMO.id]);
+    assert.ok(Object.keys(local.epochs).length > 0);
+    const empty = createEngine({ now: T0, priors: null, promos: [], seedPublished: false });
     assert.deepEqual(empty.promos, []);
     assert.deepEqual(empty.epochs, {});
   });
@@ -186,10 +191,10 @@ describe("CLI smoke test", () => {
   it("runs the synthetic demo", () => {
     const out = execFileSync(process.execPath, ["src/cli.ts", "demo"], { cwd: ROOT, encoding: "utf8" });
     assert.match(out, /Model Kit core demo/);
-    assert.match(out, /confident/);
+    assert.match(out, /Priors snapshot 2026-12-31/);
+    assert.match(out, /primary/);
     assert.match(out, /× \+/);
     assert.match(out, /Dollar cap reached/);
-    assert.match(out, /weekly prior confirmed locally/);
   });
 
   it("prints help for unknown commands", () => {
@@ -210,8 +215,9 @@ describe("CLI smoke test", () => {
     assert.equal(parsed.results[5].type, "evaluate");
     assert.equal(parsed.results[5].verdict, "continue");
     const opencodeCeiling = parsed.ceilings.find((c: { plan: string }) => c.plan === "OpenCode Go").ceiling;
-    // Lease-1 reserves its full $10 economically (remaining $6 + pending $4 = $10):
-    // weekly 20 + 26.667 pts reserved leaves 48.333 pts * 0.375 = $18.125.
-    assert.ok(Math.abs(opencodeCeiling.usd - 18.125) < 1e-9);
+    // Priors OpenCode Go: $60/month value (10 × 6x), weekly window 50% -> $0.30/point normal,
+    // conservative low ×0.75 = $0.225/point. Lease-1 reserves its full $10 economically
+    // (remaining $6 + pending $4 = 10 / 0.225 = 44.444 pts), leaving 95 - 20 - 44.444 = 30.556 pts × 0.225 = $6.875.
+    assert.ok(Math.abs(opencodeCeiling.usd - 6.875) < 1e-9);
   });
 });

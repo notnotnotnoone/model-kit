@@ -32,6 +32,7 @@ import {
 } from "./rates.ts";
 import { LIMIT_KINDS } from "./types.ts";
 import { own, setOwn, touch } from "./state.ts";
+import { priorsPlanMatch } from "./priors.ts";
 
 export interface SpendTotals {
   nominalUsd: number;
@@ -311,6 +312,7 @@ export function learnObservation(
   ) {
     return { added: false, pending: false, epochChanged: false };
   }
+  checkPriorsConsistency(state, key, kind, meta, obs);
   const policy = state.config.policies[kind];
   const existingList = own(state.epochs, key);
   const list = existingList ?? (state.epochs[key] = []);
@@ -448,6 +450,54 @@ export function learnObservation(
 function trimEpoch(epoch: RateEpoch, max: number): void {
   if (epoch.observations.length > max) epoch.observations = epoch.observations.slice(-max);
   if (epoch.pending.length > max) epoch.pending = epoch.pending.slice(-max);
+}
+
+/**
+ * Priors stays primary. A clean local observation that disagrees with Priors by more than
+ * `inconsistencyTolerance` writes a `prior-mismatch` smoke signal with both numbers for an agent
+ * to investigate; it never rewrites the primary rate.
+ */
+function checkPriorsConsistency(
+  state: EngineState,
+  key: string,
+  kind: LimitKind,
+  meta: { tool: Tool; plan: string; window: string },
+  obs: RateObservation,
+): void {
+  const match = priorsPlanMatch(state.priors, meta.tool, meta.plan, meta.window, state.config.claudeSessionShareOfWeekly);
+  if (!match || !(match.normalRate > 0)) return;
+  const relative = (obs.rate - match.normalRate) / match.normalRate;
+  if (Math.abs(relative) <= state.config.inconsistencyTolerance) return;
+  if (state.signals.some((s) => s.kind === "prior-mismatch" && s.evidence?.observationId === obs.id)) return;
+  pushSignal(state, {
+    kind: "prior-mismatch",
+    severity: "warning",
+    at: obs.at,
+    tool: meta.tool,
+    plan: meta.plan,
+    window: meta.window,
+    key,
+    title: `Local spend disagrees with Priors on ${KIND_LABEL[kind]}`,
+    detail: `Priors (${match.priorsDate}, v ${match.priorsVersion}) expects $${match.normalRate.toFixed(4)} normal per point for ${match.company.name} ${match.plan.name}. A clean ${obs.points.toFixed(1)}-point local stretch measured $${obs.rate.toFixed(4)} per point (${(relative * 100).toFixed(1)}% apart). Priors remains primary: investigate whether Priors is stale, a promotion changed, something outside the tracked apps is spending, or the meter is wrong.`,
+    evidence: {
+      observationId: obs.id,
+      expectedNormalRate: match.normalRate,
+      observedNormalRate: obs.rate,
+      relativeDifference: relative,
+      points: obs.points,
+      normalizedUsd: obs.normalizedUsd,
+      nominalUsd: obs.nominalUsd,
+      from: obs.from,
+      to: obs.to,
+      priorsDate: match.priorsDate,
+      priorsVersion: match.priorsVersion,
+      feeUsd: match.plan.feeUsd,
+      valuePerDollar: match.plan.valuePerDollar,
+      share: match.share,
+      promoAtSnapshot: match.promoAtSnapshot,
+      activePromos: state.promos.map((p) => ({ id: p.id, company: p.company, times: p.times, from: p.from, to: p.to })),
+    },
+  });
 }
 
 function finalizeChunk(

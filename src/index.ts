@@ -2,6 +2,8 @@
 export * from "./types.ts";
 export * from "./promos.ts";
 export * from "./plans.ts";
+export * from "./priors.ts";
+export { PRIORS_SNAPSHOT } from "./priors-snapshot.ts";
 export * from "./rates.ts";
 export * from "./reconcile.ts";
 export * from "./budget.ts";

@@ -231,7 +231,7 @@ describe("streaming reconciliation", () => {
   });
 
   it("classifies a mismatch near a promo boundary separately and includes the boundary evidence", () => {
-    const state = createEngine({ now: T0, promos: [HOLIDAY_PROMO], seedPublished: false });
+    const state = createEngine({ now: T0, priors: null, promos: [HOLIDAY_PROMO], seedPublished: false });
     const boundary = Date.parse("2027-01-03T16:00:00-08:00");
     const resetAt = boundary + 8 * HOUR;
     const last = feedCleanTicks(state, { startUsed: 10, count: 5, nominalPerPoint: 0.61, resetsAt: resetAt });

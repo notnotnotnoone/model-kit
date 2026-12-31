@@ -235,7 +235,7 @@ describe("audit 02 — ledger, concurrency and budget", () => {
   it("revalidates the safety margin when a promo ends mid-lease", () => {
     const boundary = Date.parse("2027-01-03T16:00:00-08:00");
     const sampleAt = boundary - 2 * T_MIN;
-    const state = createEngine({ now: sampleAt, promos: [HOLIDAY_PROMO], seedPublished: false });
+    const state = createEngine({ now: sampleAt, priors: null, promos: [HOLIDAY_PROMO], seedPublished: false });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "five_hour", normalRate: 0.305, source: "user", at: sampleAt });
     seedPriorRate(state, { tool: "claude", plan: "Claude Pro", window: "seven_day", normalRate: 2.35, source: "user", at: sampleAt });
     addMeterSample(state, claudeSample("five_hour", sampleAt, 10, boundary + 4 * HOUR), sampleAt);

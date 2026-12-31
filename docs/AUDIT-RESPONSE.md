@@ -10,6 +10,20 @@ failure modes the author did not think of.* Their full reports are:
 
 Every finding was reproduced by the reviewer against `src/`. Below is what changed in response. Regression tests for the fixes live in `test/audit-regressions.test.ts`.
 
+## Architecture update: Priors is now primary
+
+After the audits, the plan-value source changed: **Priors** (`https://mypriors.com/api/v1/subsidies`, no key, JSON) is now the primary source for plan fees, value per dollar, per-model multiples and dated promotions — including Claude's 2× holiday offer (`multiple: 2`, `2026-12-21T19:00Z → 2027-01-04T00:00Z`). Its snapshot is bundled in `src/priors-snapshot.ts` and refreshed with `npm run sync-priors`; a host can call `fetchPriors()` and `applyPriorsSnapshot()`.
+
+`realapipricing.com/data/site.json` was checked and does **not** carry Claude's holiday promotion, so it is not used as the primary.
+
+What changed in the code:
+
+- `estimateRate()` returns a Priors-derived rate (`source: "priors"`, `confidence: "primary"`) from plan fee × value per dollar, a dated promo multiplier, and explicit window shares (OpenCode 20/50/100; Claude/Google weekly 1/4.345; Claude 5-hour configurable `claudeSessionShareOfWeekly`, default 0.14).
+- Priors promotions become the dated promo registry (`priorsPromos`).
+- The entire audited local estimator is kept as **backup** (`createEngine({ priors: null })`, or plans/windows Priors does not cover) and as the **inconsistency sensor**: a clean local observation that differs from the Priors expected normal rate by more than `inconsistencyTolerance` raises `prior-mismatch` with both numbers for a T3 Code investigation; it never rewrites the Priors rate.
+
+The local-backup findings below are therefore still valid and still tested; they protect the fallback and sensor path, plus the shared ledger, reservation and lease code that Priors does not replace.
+
 ## Fixed in the second pass
 
 ### Rate math and statistics (audit 01)
@@ -63,7 +77,7 @@ These need a host service or a bigger product decision and are not pretended to 
 
 1. **Single owner and durable transactions.** The core is a pure in-process library over JSON-serialisable state. One local service must own it (one writer, transactions, migrations, locking, backups) before three Electron apps can share a live ledger safely. The current protection is validation, revision, idempotent admission and prototype-safe records — not multi-process durability.
 2. **Account/seat and open tool/model dimensions.** The `Tool` union is still `claude | google | opencode`, and a plan is keyed by tool + plan + window. Two Claude Pro accounts need distinct plan identifiers or a future `accountId` dimension throughout keys/leases; many published plans are not seeded yet.
-3. **Shared figures / external priors.** Published priors are still the small hand-copied set from the original model-kit. The existing Cloudflare Worker `/figures` + `/report` loop and a real-api-pricing/`derived/points.json` adapter are the intended inputs for a generated prior table; they are not wired in this pass.
+3. **External priors refreshed over the network.** The Priors API snapshot is now wired as primary (`src/priors.ts`, `src/priors-snapshot.ts`, `scripts/sync-priors.mjs`), but automatic scheduled refresh/caching belongs to the host service. `realapipricing.com/data/site.json` remains an alternative source but did not track Claude's holiday offer. Priors does not provide per-window splits (notably Claude's 5-hour share), so those are explicit configurable approximations and a local measurement target.
 4. **Promo early edits and hidden usage remain genuinely ambiguous.** A persistent positive gap looks the same whether another device is spending or the provider quietly cut the value. The system surfaces both signals and switches to a conservative lower rate only after two agreeing stretches; it does not claim to know which cause it was. The T3 investigation thread is how a human resolves that.
 5. **Meter lag still allows small overshoot.** Local token spend and polling catch most cases, but a provider that updates the meter late can overshoot by the lag window; the safety margin absorbs ordinary timing error, not arbitrary delay.
 6. **No persistent daemon, polling scheduler, dashboard, or real-log adapter in this package yet.** `npm run demo` and `replay` use synthetic fixtures; feeding live T3/provider logs is the next integration pass.

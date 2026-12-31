@@ -42,7 +42,7 @@ export interface SpendEvent {
   model?: string;
 }
 
-export type RateSource = "measured" | "chart" | "published" | "shared" | "user";
+export type RateSource = "priors" | "measured" | "chart" | "published" | "shared" | "user";
 
 /** One nominal spend entry kept with a chunk/observation so later promo edits can re-normalise it. */
 export interface SpendSlice {
@@ -91,7 +91,7 @@ export interface RateEpoch {
   version: number;
 }
 
-export type RateConfidence = "none" | "prior" | "provisional" | "confident";
+export type RateConfidence = "none" | "primary" | "prior" | "provisional" | "confident";
 
 export interface RateEstimate {
   key: string;
@@ -136,7 +136,8 @@ export type SignalKind =
   | "epoch-opened"
   | "rate-change-confirmed"
   | "prior-confirmed"
-  | "lease-cap";
+  | "lease-cap"
+  | "prior-mismatch";
 
 export type SignalSeverity = "info" | "warning" | "critical";
 
@@ -236,6 +237,10 @@ export interface EngineConfig {
   maxObservationsPerEpoch: number;
   /** Extra fraction reserved when the rate is only a prior or otherwise uncertain. */
   priorUncertaintyRatio: number;
+  /** Relative gap between local observed $/point and Priors before an inconsistency signal is raised. */
+  inconsistencyTolerance: number;
+  /** Claude's 5-hour window value as a fraction of its weekly window value (Priors gives plan totals only). */
+  claudeSessionShareOfWeekly: number;
   maxStoredSamplesPerKey: number;
   maxStoredSpendEvents: number;
   maxStoredSignals: number;
@@ -255,12 +260,65 @@ export interface Lease {
   status: "active" | "released" | "expired";
 }
 
+export interface PriorsSource {
+  name: string;
+  url: string;
+}
+
+export interface PriorsModel {
+  id: string;
+  name: string;
+  lab?: string;
+  valuePerDollar?: number | null;
+  assumed?: boolean;
+  notCounted?: string;
+  note?: string;
+}
+
+export interface PriorsPlan {
+  name: string;
+  feeUsd: number;
+  valuePerDollar: number | null;
+  models: PriorsModel[];
+}
+
+export interface PriorsCompany {
+  id: string;
+  name: string;
+  defaultPlan?: string;
+  plans: PriorsPlan[];
+}
+
+export interface PriorsPromotion {
+  id: string;
+  plan: string;
+  multiple: number;
+  from: string;
+  until: string;
+  scope?: string;
+  url?: string;
+}
+
+/** The subset of Priors' /api/v1/subsidies response that Model Kit uses and stores. */
+export interface PriorsData {
+  date: string;
+  version: string;
+  page?: string;
+  sources: PriorsSource[];
+  fields?: Record<string, string>;
+  companies: PriorsCompany[];
+  promotions: PriorsPromotion[];
+  resets?: unknown[];
+}
+
 export interface EngineState {
   version: 1;
   /** Bumped on every accepted mutation; a host can use it to cache derived views. */
   revision: number;
   seq: number;
   config: EngineConfig;
+  /** Priors' plan/promo snapshot; primary source of plan value and dated promotions. Null runs local fallback only. */
+  priors: PriorsData | null;
   promos: Promo[];
   samples: MeterSample[];
   spend: SpendEvent[];
@@ -296,6 +354,8 @@ export const DEFAULT_CONFIG: EngineConfig = {
   maxRecentObservations: 12,
   maxObservationsPerEpoch: 60,
   priorUncertaintyRatio: 0.25,
+  inconsistencyTolerance: 0.25,
+  claudeSessionShareOfWeekly: 0.14,
   maxStoredSamplesPerKey: 500,
   maxStoredSpendEvents: 5000,
   maxStoredSignals: 2000,
