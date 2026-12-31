@@ -53,23 +53,39 @@ DECK_PRIORS_POLL_MS=900000 npm run deck       # poll Priors every 15 minutes (en
 
 Priors supplies the price side (what a plan is worth, and which dated offers change it). Meters and app spend reports supply the usage side. The broker turns a price into a dollar cap, a cap into percent on each plan limit, and a percent into a yes/no answer for each run.
 
+The one-page map:
+
 ```mermaid
 flowchart TD
-  A["Plan prices<br/>What each plan is worth,<br/>with current offers"] --> D["What a dollar buys<br/>One cap, shown as a percent<br/>of each plan limit"]
-  B["Meter readings<br/>How full each plan is right now"] --> E["May this run start?<br/>Go · wait · no"]
-  C["Spend reports<br/>What the apps say they used"] --> E
-  A --> E
-  A --> F["Is a running job still safe?<br/>Keep going · pause · stop"]
-  B --> F
-  E --> G["Run permit<br/>A temporary, dollar-capped<br/>permit for one run"]
-  G --> F
-  F --> C
-  B --> H["Look for surprises<br/>Meter and spend disagree,<br/>or a cap is reached"]
-  F --> H
-  H --> I["Ask a person (or a T3 agent)<br/>Check the evidence, then<br/>correct prices or dismiss the alert"]
-  I --> A
-  A --> J["What to watch next<br/>Resets · permit expiries · offer deadlines"]
+  PRICE["1 · PRICE SIDE<br/>Priors: what is a plan worth?<br/>Out: dollars per point + low/high band"]
+  METER["METER READINGS<br/>how full is each plan limit right now?"]
+  SPEND["SPEND REPORTS<br/>what do the apps say they used?"]
+  START["2 · MAY THIS RUN START?<br/>Out: START · WAIT · DENY"]
+  LEASE["3 · RUN PERMIT (lease)<br/>dollar cap · spent so far · expiry"]
+  EVAL["4 · IS THIS RUN STILL SAFE?<br/>Out: CONTINUE · WAIT · STOP"]
+  RECON["5 · RECONCILE<br/>waiting spend + meter movement<br/>→ clean price observations"]
+  SURP["6 · SURPRISE CHECK<br/>Does the meter agree with the price?<br/>Does tracked spend explain the meter?"]
+  ASK["7 · ASK A PERSON OR AGENT<br/>evidence packet + prompt → verdict.<br/>Only a confirmed verdict changes prices."]
+  HOUSE["8 · HOUSEKEEPING<br/>renew · release · switch · expire<br/>wake at resets, expiries, offer edges"]
+
+  PRICE --> START
+  PRICE --> EVAL
+  PRICE --> HOUSE
+  METER --> START
+  METER --> EVAL
+  METER --> RECON
+  SPEND --> RECON
+  START -->|"START"| LEASE
+  LEASE --> EVAL
+  EVAL -->|"CONTINUE"| SPEND
+  EVAL --> HOUSE
+  RECON --> SURP
+  SURP -->|"all agrees"| PRICE
+  SURP -->|"something looks off"| ASK
+  ASK -->|"after a confirmed fix"| PRICE
 ```
+
+**The full logic — every rule and every branch, written as plain-language pseudocode inside flowcharts — is in [`docs/FLOWCHART.md`](docs/FLOWCHART.md).**
 
 ---
 
